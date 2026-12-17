@@ -84,7 +84,8 @@ const DesertArt = (() => {
       line(-8,-13,-4,-20,'#b85d85',.8);line(-6,-12,5,-19,'#fff0d7',1.2);
     }
   }
-  const widths = DustRace.vehicleWidths;
+  // Give the trike's rider and wheels more room on screen than its collision footprint.
+  const widths = DustRace.vehicleWidths.map((width, kind) => kind === 3 ? 32 : width);
   function sprite(c,k,x,y,width=widths[k],pose=0) {
     const frame=(Math.floor(pose)%8+8)%8,key=k*8+frame;
     let tile=sprites.get(key);
