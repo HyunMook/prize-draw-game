@@ -312,6 +312,92 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
   return {field, cones, puddles, coneUp, step, order, get highlight(){return highlight && tick*dt<highlight.until ? highlight : null;}, get done() {return left===0;}, get time() {return tick*dt;}};
 }
 
-return {grid, createRace, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
+// Compare anonymous grids using the same fixed-step physics as the live race.
+const candidateCount = 12;
+function* closenessScore(setup) {
+  const trial = createRace(setup);
+  let checkpoint = 50;
+  let previousLeader = -1;
+  let changes = 0;
+  let lastChange = 0;
+  let lateGap = 0;
+  let lateSamples = 0;
+  let sawFinish = false;
+
+  while (trial.time < 600) {
+    // A quarter-second of simulation moves even the fastest racer less than one checkpoint.
+    for (let tick = 0; tick < ticksPerSecond / 4; tick++) trial.step();
+    let first, second, finishers = 0;
+    for (const driver of trial.field) {
+      if (Number.isFinite(driver.time)) finishers++;
+      if (!first || driver.x > first.x || (driver.x === first.x && driver.tie < first.tie)) {
+        second = first;
+        first = driver;
+      } else if (!second || driver.x > second.x || (driver.x === second.x && driver.tie < second.tie)) {
+        second = driver;
+      }
+    }
+
+    if (!finishers && first.x >= checkpoint) {
+      if (previousLeader !== -1 && first.id !== previousLeader) {
+        changes++;
+        lastChange = checkpoint;
+      }
+      previousLeader = first.id;
+      if (checkpoint >= 350) {
+        lateGap += first.x - second.x;
+        lateSamples++;
+      }
+      checkpoint += 25;
+    }
+    if (finishers && !sawFinish) {
+      sawFinish = true;
+      // Two drivers can cross in the same batch. Use interpolated finish times for the winner.
+      const winner = trial.order()[0];
+      if (winner !== previousLeader) {
+        changes++;
+        lastChange = finish;
+      }
+    }
+    if (finishers >= 2) {
+      const [winner, runnerUp] = trial.order();
+      const finishGap = trial.field[runnerUp].time - trial.field[winner].time;
+      // Use seconds for the score. Roughly ten metres is a second at racing speed.
+      const lateGapSeconds = lateGap / Math.max(1, lateSamples) / 10;
+      const leadPenalty = changes === 0 ? 8 : changes === 1 ? 1 : 0;
+      const earlyLastPassPenalty = Math.max(0, 400 - lastChange) / 100;
+      return finishGap + lateGapSeconds + leadPenalty + earlyLastPassPenalty;
+    }
+    yield;
+  }
+  return Infinity;
+}
+
+async function selectCloseRace(count, seeds, firstKind, onProgress) {
+  let bestSetup;
+  let bestScore = Infinity;
+  let yieldAt = performance.now() + 12;
+  for (let i = 0; i < seeds.length; i++) {
+    const setup = grid(count, seeds[i]);
+    for (const driver of setup.drivers) driver.kind = (driver.kind + firstKind + i) % types.length;
+    const scoring = closenessScore(setup);
+    let result = scoring.next();
+    while (!result.done) {
+      if (onProgress && performance.now() >= yieldAt) {
+        await onProgress(i + 1, seeds.length);
+        yieldAt = performance.now() + 12;
+      }
+      result = scoring.next();
+    }
+    if (result.value < bestScore) {
+      bestScore = result.value;
+      bestSetup = setup;
+    }
+  }
+  if (!bestSetup) throw new Error('No candidate reached the finish');
+  return bestSetup;
+}
+
+return {grid, createRace, selectCloseRace, candidateCount, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
 })();
 if (typeof module !== 'undefined') module.exports = DustRace;

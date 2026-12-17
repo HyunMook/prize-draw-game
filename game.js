@@ -289,25 +289,46 @@ function lock(locked) {
   for(const button of sampleButtons) button.disabled=locked;
   for(const id of ['names','places','start'])el(id).disabled=locked;
 }
-el('start').onclick=()=>{
-  if(live && !winners.length)return;
+let preparing = false;
+el('start').onclick=async()=>{
+  if(preparing || (live && !winners.length))return;
   const names=roster();
   if(names.length<2||names.length>maxEntrants){el('msg').textContent='참가자를 2~'+maxEntrants+'명 입력해 주세요.';el('names').focus();return;}
-  // Shuffle entrants independently of vehicle, grid slot and driving attributes.
-  const randomWords=new Uint32Array(names.length+1);crypto.getRandomValues(randomWords);
-  for(let i=names.length-1;i>0;i--){const j=Math.floor(randomWords[i]/4294967296*(i+1));[names[i],names[j]]=[names[j],names[i]];}
-  const setup=DustRace.grid(names.length,randomWords[0]);
-  const offset=randomWords[names.length]%5;
-  for(const d of setup.drivers)d.kind=(d.kind+offset)%5;
-  cancelAnimationFrame(pendingFrame);winners=[];el('nextRace').hidden=true;
-  impacts=[];reactions=[];nextHud=0;lastSound=-1;
-  race=DustRace.createRace(setup,-1,false,impact);people=names;places=Number(el('places').value);
-  serial++;el('serial').textContent=String(serial).padStart(2,'0');el('msg').textContent='';
-  el('start').textContent='레이스 진행 중';el('state').textContent='출발 준비';el('results').hidden=true;
-  el('news').textContent=names.length+'명의 레이서가 출발선에 섰습니다.';
+  preparing=true;
+  cancelAnimationFrame(pendingFrame);
+  live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
+  lock(true);
+  el('results').hidden=true;el('nextRace').hidden=true;
+  el('state').textContent='경기 준비 중';el('start').textContent='접전 고르는 중…';
+  el('news').textContent='후보 경기를 시뮬레이션하고 있습니다.';
+  el('msg').textContent='';el('countdown').textContent='';
   el('timer').textContent='00:00.0';el('distance').textContent='0';el('fill').style.width='0';
-  cameraX=-17;cameraVelocity=0;
-  live=true;lock(true);carry=0;prev=performance.now();count=3;lastCount=0;pendingFrame=requestAnimationFrame(frame);
+  cameraX=-17;cameraVelocity=0;render();
+  try {
+    const seeds=crypto.getRandomValues(new Uint32Array(DustRace.candidateCount));
+    const [kindWord]=crypto.getRandomValues(new Uint32Array(1));
+    const setup=await DustRace.selectCloseRace(names.length,seeds,kindWord%vehicles.length,(at,total)=>{
+      el('news').textContent='접전 고르는 중 · 후보 '+at+' / '+total;
+      return new Promise(resolve=>setTimeout(resolve,0));
+    });
+    // Assign names only after selection, independently of the drivers and their results.
+    const words=crypto.getRandomValues(new Uint32Array(names.length));
+    for(let i=names.length-1;i>0;i--){
+      const j=Math.floor(words[i]/4294967296*(i+1));
+      [names[i],names[j]]=[names[j],names[i]];
+    }
+    race=DustRace.createRace(setup,-1,false,impact);people=names;places=Number(el('places').value);
+    serial++;el('serial').textContent=String(serial).padStart(2,'0');
+    el('start').textContent='레이스 진행 중';el('state').textContent='출발 준비';
+    el('news').textContent=names.length+'명의 레이서가 출발선에 섰습니다.';
+    live=true;carry=0;prev=performance.now();count=3;lastCount=0;pendingFrame=requestAnimationFrame(frame);
+  } catch(error) {
+    console.error(error);
+    lock(false);el('state').textContent='출발 대기';el('start').textContent='▶ 레이스 시작';
+    el('news').textContent='출발선이 준비됐습니다.';el('msg').textContent='경기를 준비하지 못했어요. 다시 시작해 주세요.';
+  } finally {
+    preparing=false;
+  }
 };
 function frame(now){
   const elapsed=Math.min(.25,(now-prev)/1000);prev=now;
