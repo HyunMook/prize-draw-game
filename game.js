@@ -19,8 +19,68 @@ vehicles.forEach(([name,desc,color],i)=>{
   DesertArt.sprite(card.querySelector('canvas').getContext('2d'),i,25,26,DesertArt.widths[i]*0.59);
   el('cards').append(card);
 });
+function* nameRows(text, strict = false) {
+  let row = [], value = '', quoted = false, closed = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') value += ch;
+      else if (text[i + 1] === '"') { value += '"'; i++; }
+      else { quoted = false; closed = true; }
+    } else if (ch === ',' || ch === '\t' || ch === '\r' || ch === '\n') {
+      row.push(value.trim());
+      value = ''; closed = false;
+      if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        if (row.some(Boolean)) yield row;
+        row = [];
+      }
+    } else if (ch === '"' && !closed && !value.trim()) {
+      quoted = true; value = '';
+    } else {
+      if (strict && closed && ch.trim()) throw new Error('CSV의 따옴표 뒤에 구분자가 있는지 확인해 주세요.');
+      value += ch;
+    }
+  }
+  if (strict && quoted) throw new Error('CSV에 닫히지 않은 따옴표가 있어요.');
+  row.push(value.trim());
+  if (row.some(Boolean)) yield row;
+}
+
+function csvNames(text) {
+  const names = [];
+  let nameColumn = -1, firstRow = true;
+  for (const row of nameRows(text, true)) {
+    if (firstRow) {
+      firstRow = false;
+      nameColumn = row.findIndex(cell => /^(이름|성명|참가자|참가자명|참가자\s*이름|name|full\s*name|participant\s*name)$/i.test(cell));
+      if (nameColumn >= 0) continue;
+    }
+    for (const name of nameColumn < 0 ? row : [row[nameColumn]]) {
+      if (!name) continue;
+      names.push(name);
+      if (names.length > maxEntrants) throw new Error('참가자가 50명을 넘어요. 명단을 줄여서 다시 불러와 주세요.');
+    }
+  }
+  if (!names.length) throw new Error('CSV에서 참가자 이름을 찾지 못했어요.');
+  return names;
+}
+
+function readCsvText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let encoding = 'utf-8';
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
+  try { return new TextDecoder(encoding, {fatal:true}).decode(bytes); }
+  catch {
+    try { return new TextDecoder('euc-kr', {fatal:true}).decode(bytes); }
+    catch { throw new Error('파일을 읽지 못했어요. UTF-8 CSV로 저장한 뒤 다시 불러와 주세요.'); }
+  }
+}
+
+let rosterRevision = 0;
 function roster() {
-  const entries=el('names').value.split(/[\r\n\t]+/).map(s=>s.trim()).filter(Boolean);
+  const entries=Array.from(nameRows(el('names').value)).flat().filter(Boolean);
   const totals=new Map(),seen=new Map();
   for(const s of entries) totals.set(s,(totals.get(s)||0)+1);
   return entries.map((s,i)=>{
@@ -29,6 +89,8 @@ function roster() {
   });
 }
 function updateCounts() {
+  rosterRevision++;
+  if (!el('names').disabled) el('start').disabled = false;
   const entries=roster(), picker=el('follow'), previous=picker.value;
   picker.replaceChildren(new Option('선두 자동 관전',''), ...entries.slice(0,maxEntrants).map(p=>new Option(p.label,String(p.id))));
   picker.value=entries.some(p=>String(p.id)===previous)?previous:'';
@@ -40,6 +102,58 @@ function updateCounts() {
   el('msg').textContent=n>maxEntrants?'최대 '+maxEntrants+'명까지 함께 달릴 수 있어요.':'';
 }
 el('names').oninput=updateCounts;
+const csvInput = el('csvFile');
+el('openCsv').onclick = () => csvInput.click();
+csvInput.onchange = () => {
+  const files = Array.from(csvInput.files);
+  csvInput.value = '';
+  importCsv(files);
+};
+
+async function importCsv(files) {
+  if (!files.length || el('names').disabled) return;
+  const revision = ++rosterRevision;
+  const [file] = files;
+  el('start').disabled = true;
+  try {
+    if (files.length !== 1) throw new Error('CSV 파일을 한 번에 하나씩 불러와 주세요.');
+    if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') throw new Error('.csv 파일을 선택해 주세요.');
+    el('msg').textContent = '명단을 읽는 중이에요.';
+    let bytes;
+    try { bytes = await file.arrayBuffer(); }
+    catch { throw new Error('파일을 열지 못했어요. 다시 선택해 주세요.'); }
+    if (revision !== rosterRevision) return;
+    const text = readCsvText(bytes);
+    if (text.includes('\0')) throw new Error('CSV 텍스트 파일을 선택해 주세요.');
+    const names = csvNames(text);
+    // Keep quoted names intact when the editable roster is read again at race start.
+    el('names').value = names.map(name => /[",\r\n\t]/.test(name)
+      ? '"' + name.replace(/"/g, '""') + '"' : name).join('\n');
+    updateCounts();
+    el('msg').textContent = names.length + '명의 참가자를 불러왔어요.';
+  } catch (error) {
+    if (revision === rosterRevision) el('msg').textContent = error.message;
+  } finally {
+    if (revision === rosterRevision && !el('names').disabled) el('start').disabled = false;
+  }
+}
+
+const dropSurface = el('dusty-dash') || document;
+dropSurface.addEventListener('dragover', event => {
+  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = el('names').disabled ? 'none' : 'copy';
+  el('names').classList.toggle('file-hover', !el('names').disabled);
+});
+dropSurface.addEventListener('dragleave', event => {
+  if (!dropSurface.contains(event.relatedTarget)) el('names').classList.remove('file-hover');
+});
+dropSurface.addEventListener('drop', event => {
+  el('names').classList.remove('file-hover');
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  importCsv(Array.from(event.dataTransfer.files));
+});
 const sampleNames='김민수 이서연 박지우 정하늘 최도윤 강유나 한지호 오수빈 윤서진 임현우 송다은 문준호 백소율 권태민 신예린 조하람 홍시우 차나연 유성빈 안다솜 남도현 이채원 진서우 배은재 장민준 황가람 전하진 양수아 서정민 고하윤 신지안 한도경 박시온 김가온 강은별 임태경 정유림 조해솔 나서율 이준서 서다빈 오지민 장수현 신하진 도예준 류시원 남보라 전서빈 송하랑 최연우'.split(' ');
 const sampleButtons=document.querySelectorAll('[data-sample]');
 for(const button of sampleButtons){
@@ -286,8 +400,9 @@ function showRanking(order){
   }));
 }
 function lock(locked) {
+  if (locked) rosterRevision++;
   for(const button of sampleButtons) button.disabled=locked;
-  for(const id of ['names','places','start'])el(id).disabled=locked;
+  for(const id of ['names','openCsv','csvFile','places','start'])el(id).disabled=locked;
 }
 async function selectCloseRace(count, deadline, onProgress) {
   const local = DustRace.createRaceSearch(count, deadline);

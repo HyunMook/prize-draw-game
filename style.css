@@ -9,3 +9,8 @@ body,#dusty-dash{color-scheme:light;background:#f5f1e7;color:#242531}
 .labelrow{flex-wrap:wrap;gap:4px}.sample-options{display:inline-flex;align-items:center;gap:4px}.sample-options button{min-width:40px;min-height:44px}
 
 .follow-row{display:flex;align-items:center;gap:12px;padding:7px 14px;background:#fff8e9;color:#242531}.follow-row label{font-weight:700;white-space:nowrap}.follow-row select{flex:1;min-width:0;max-width:20rem;min-height:44px;font-size:16px;color:#242531;background:#fffdf6}.panelhead .badge{max-width:65%;overflow-wrap:anywhere}
+
+.roster-tools{justify-content:flex-start;gap:4px 10px;flex-wrap:wrap}
+.roster-tools strong{margin-left:auto;white-space:nowrap}
+.roster-tools .textbtn{min-height:32px}
+.controls textarea.file-hover{outline:2px dashed #975628;outline-offset:-3px;background:#fff0ce}

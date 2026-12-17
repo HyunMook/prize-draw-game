@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#242531"><title>더스티 대시 · 경품 레이스</title><link rel="stylesheet" href="./style.css"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#242531"><title>더스티 대시 · 경품 레이스</title><link rel="stylesheet" href="./style.css?v=5"></head>
 <body>
 <header><div class="bar"><a class="brand" href="./index.html"><i class="flag"></i>DUSTY DASH</a><span class="navtag">RACE CONTROL</span><button id="sound" class="sound" aria-pressed="false">♪　사운드 OFF</button></div></header>
 <main>
@@ -11,10 +11,10 @@
 <div class="ticker"><b>중계</b> <span id="news">출발선이 준비됐습니다.</span></div><button type="button" id="nextRace" class="start" hidden>당첨 확정 · 다시 레이스</button></section>
 <section class="panel setup"><div class="panelhead"><h2>참가자 등록</h2><span class="tiny">PIT STOP</span></div><div class="controls">
 <div class="labelrow"><label for="names">참가자 명단</label><span class="sample-options" role="group" aria-label="샘플 참가자 수">샘플 <button type="button" class="textbtn" data-sample="5">5명</button> <button type="button" class="textbtn" data-sample="15">15명</button> <button type="button" class="textbtn" data-sample="30">30명</button> <button type="button" class="textbtn" data-sample="50">50명</button></span></div>
-<textarea id="names" spellcheck="false" placeholder="엑셀에서 이름을 복사해 붙여넣으세요.&#10;김민수&#10;이서연&#10;박지우"></textarea>
-<div class="hint"><span>줄바꿈·탭으로 구분</span><strong id="total">0 / 50명</strong></div>
+<textarea id="names" aria-describedby="rosterHint" spellcheck="false" placeholder="이름을 붙여넣거나 CSV 파일을 끌어다 놓으세요.&#10;김민수, 이서연, 박지우"></textarea>
+<div class="hint roster-tools"><span id="rosterHint">쉼표·줄바꿈·탭으로 구분</span><button type="button" id="openCsv" class="textbtn" title="CSV 파일로 명단 바꾸기">CSV 불러오기</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><strong id="total">0 / 50명</strong></div>
 <div class="prizes"><label for="places">당첨 인원</label><select id="places"><option value="1">1명</option></select></div>
 <button class="start" id="start"><span aria-hidden="true">▶</span> 레이스 시작</button><p id="msg" role="status"></p></div></section></div>
 <section id="results" class="panel result" hidden><div class="panelhead"><h2>🏁 레이스 결과</h2><button id="copy" class="textbtn">당첨자 복사</button></div><ol id="ranking"></ol></section>
 <section class="garage"><div class="garagehead"><h2>탈것 도감</h2><span>THE GARAGE</span></div><div id="cards"></div></section>
-</main><script data-race-engine src="./engine.js?v=3"></script><script src="./art.js"></script><script src="./game.js?v=4"></script></body></html>
+</main><script data-race-engine src="./engine.js?v=3"></script><script src="./art.js"></script><script src="./game.js?v=5"></script></body></html>
