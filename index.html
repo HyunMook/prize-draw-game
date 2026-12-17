@@ -1,20 +1,56 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#242531"><title>더스티 대시 · 경품 레이스</title><link rel="stylesheet" href="./style.css?v=5"></head>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#242531">
+  <title>우당탕 경품 레이스</title>
+  <meta name="description" content="행사와 모임에서 쓰는 무료 경품 추첨 게임입니다. 엑셀에서 참가자 이름을 붙여넣거나 CSV 명단을 불러오세요. 2~50명이 달리는 레이스의 도착 순서로 당첨자를 뽑습니다.">
+  <link rel="canonical" href="https://hyunmook.github.io/prize-draw-game/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="우당탕 경품 레이스">
+  <meta property="og:description" content="행사와 모임에서 쓰는 무료 경품 추첨 게임입니다. 엑셀에서 참가자 이름을 붙여넣거나 CSV 명단을 불러오세요. 2~50명이 달리는 레이스의 도착 순서로 당첨자를 뽑습니다.">
+  <meta property="og:url" content="https://hyunmook.github.io/prize-draw-game/">
+  <meta property="og:image" content="https://hyunmook.github.io/prize-draw-game/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="우당탕 경품 레이스의 다섯 탈것이 달리는 사막 트랙">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "우당탕 경품 레이스",
+  "url": "https://hyunmook.github.io/prize-draw-game/",
+  "description": "행사와 모임에서 쓰는 무료 경품 추첨 게임입니다. 엑셀에서 참가자 이름을 붙여넣거나 CSV 명단을 불러오세요. 2~50명이 달리는 레이스의 도착 순서로 당첨자를 뽑습니다.",
+  "inLanguage": "ko",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "image": "https://hyunmook.github.io/prize-draw-game/social-preview.png"
+}
+  </script>
+  <link rel="stylesheet" href="./style.css?v=6">
+</head>
 <body>
-<header><div class="bar"><a class="brand" href="./index.html"><i class="flag"></i>DUSTY DASH</a><span class="navtag">RACE CONTROL</span><button id="sound" class="sound" aria-pressed="false">♪　사운드 OFF</button></div></header>
 <main>
-<div class="mast"><div><div class="eyebrow"><i></i> DESERT RACING CLUB</div><h1>우당탕 <em>경품 레이스</em></h1><p>엉뚱한 탈것 다섯 종이 펼치는 사막 위의 한판 승부.</p></div><b class="raceNo">RACE <span id="serial">01</span></b></div>
+<header class="mast">
+  <h1><a class="home-link" href="./index.html">우당탕 <em>경품 레이스</em></a></h1>
+  <div class="mast-tools"><b class="raceNo"><span id="serial">01</span>회차</b><button id="sound" class="sound" aria-pressed="false">♪　사운드 OFF</button></div>
+  <p>참가자 2~50명이 달리고, 결승선에 도착한 순서로 당첨자를 뽑는 무료 경품 추첨 게임이에요.</p>
+</header>
 <div class="layout"><section class="panel circuit"><div class="panelhead"><h2><i class="flag"></i> 레이스 트랙</h2><span id="state" class="badge">출발 대기</span></div>
-<div class="scene"><canvas id="track" aria-label="사막 협곡을 달리는 탈것과 참가자들의 실시간 레이스"></canvas><div class="tracktag">TRACK 01 <b>/</b> 더스티 캐니언</div><strong id="countdown"></strong></div>
+<div class="scene"><canvas id="track" aria-label="사막 협곡을 달리는 탈것과 참가자들의 실시간 레이스"></canvas><strong id="countdown"></strong></div>
 <div class="follow-row"><label for="follow">내 이름 찾기</label><select id="follow"><option value="">선두 자동 관전</option></select></div>
 <div class="telemetry"><div><small>거리</small><b><span id="distance">0</span> <i>/ 500 m</i></b></div><div class="progress"><i id="fill"></i></div><div><small>레이스 타임</small><b id="timer">00:00.0</b></div></div>
 <div class="ticker"><b>중계</b> <span id="news">출발선이 준비됐습니다.</span></div><button type="button" id="nextRace" class="start" hidden>당첨 확정 · 다시 레이스</button></section>
-<section class="panel setup"><div class="panelhead"><h2>참가자 등록</h2><span class="tiny">PIT STOP</span></div><div class="controls">
+<section class="panel setup"><div class="panelhead"><h2>참가자 등록</h2></div><div class="controls">
 <div class="labelrow"><label for="names">참가자 명단</label><span class="sample-options" role="group" aria-label="샘플 참가자 수">샘플 <button type="button" class="textbtn" data-sample="5">5명</button> <button type="button" class="textbtn" data-sample="15">15명</button> <button type="button" class="textbtn" data-sample="30">30명</button> <button type="button" class="textbtn" data-sample="50">50명</button></span></div>
 <textarea id="names" aria-describedby="rosterHint" spellcheck="false" placeholder="이름을 붙여넣거나 CSV 파일을 끌어다 놓으세요.&#10;김민수, 이서연, 박지우"></textarea>
 <div class="hint roster-tools"><span id="rosterHint">쉼표·줄바꿈·탭으로 구분</span><button type="button" id="openCsv" class="textbtn" title="CSV 파일로 명단 바꾸기">CSV 불러오기</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><strong id="total">0 / 50명</strong></div>
 <div class="prizes"><label for="places">당첨 인원</label><select id="places"><option value="1">1명</option></select></div>
 <button class="start" id="start"><span aria-hidden="true">▶</span> 레이스 시작</button><p id="msg" role="status"></p></div></section></div>
 <section id="results" class="panel result" hidden><div class="panelhead"><h2>🏁 레이스 결과</h2><button id="copy" class="textbtn">당첨자 복사</button></div><ol id="ranking"></ol></section>
-<section class="garage"><div class="garagehead"><h2>탈것 도감</h2><span>THE GARAGE</span></div><div id="cards"></div></section>
+<section class="garage"><div class="garagehead"><h2>탈것 도감</h2></div><div id="cards"></div></section>
 </main><script data-race-engine src="./engine.js?v=3"></script><script src="./art.js"></script><script src="./game.js?v=5"></script></body></html>
