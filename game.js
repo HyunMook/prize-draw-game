@@ -180,6 +180,23 @@ for(const button of sampleButtons){
     updateCounts();
   };
 }
+const fullscreenButton=el('fullscreen');
+if(document.fullscreenEnabled && document.documentElement.requestFullscreen){
+  fullscreenButton.hidden=false;
+  document.addEventListener('fullscreenchange',()=>{
+    fullscreenButton.textContent=document.fullscreenElement?'전체화면 종료':'전체화면';
+    el('screenNotice').hidden=true;
+  });
+  fullscreenButton.onclick=async()=>{
+    try {
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      el('screenNotice').textContent='전체화면 전환이 차단됐어요. 게임을 새 탭에서 열어 주세요.';
+      el('screenNotice').hidden=false;
+    }
+  };
+}
 let audio=null,loud=false;
 el('sound').onclick=async()=>{
   try {

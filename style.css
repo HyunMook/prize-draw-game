@@ -30,3 +30,10 @@ body,#dusty-dash{color-scheme:light;background:#f5f1e7;color:#242531}
 .draw-actions #redraw{background:#ffb44f}
 #drawNotice{flex-basis:100%;margin:0;font-size:14px}
 #drawNotice:empty{display:none}
+#fullscreen{min-height:40px;padding:6px 12px;border:1px solid var(--edge);border-radius:4px;background:#fff8e9;font-size:14px;font-weight:bold;white-space:nowrap}
+@media(max-width:800px) and (pointer:coarse){#fullscreen{display:none}}
+:root:fullscreen main{width:96%;max-width:none;padding-top:12px}
+@media(min-width:801px){
+  :root:fullscreen .layout{grid-template-columns:minmax(0,1fr) clamp(265px,21vw,360px)}
+  :root:fullscreen .mast h1{font-size:clamp(32px,3vw,48px)}
+}

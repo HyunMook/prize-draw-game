@@ -31,14 +31,15 @@
   "image": "https://hyunmook.github.io/prize-draw-game/social-preview.png"
 }
   </script>
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
 <main>
 <header class="mast">
   <h1><a class="home-link" href="./index.html">우당탕 <em>경품 레이스</em></a></h1>
-  <div class="mast-tools"><b class="raceNo"><span id="serial">01</span>회차</b><button id="sound" class="sound" aria-pressed="false">♪　사운드 OFF</button></div>
+  <div class="mast-tools"><b class="raceNo"><span id="serial">01</span>회차</b><button id="fullscreen" type="button" hidden>전체화면</button><button id="sound" class="sound" aria-pressed="false">♪　사운드 OFF</button></div>
   <p>참가자 2~50명이 달리고, 결승선에 도착한 순서로 당첨자를 뽑는 무료 경품 추첨 게임이에요.</p>
+  <p id="screenNotice" role="status" hidden></p>
 </header>
 <div class="layout"><section class="panel circuit"><div class="panelhead"><h2><i class="flag"></i> 레이스 트랙</h2><span id="state" class="badge">출발 대기</span></div>
 <div class="scene"><canvas id="track" aria-label="사막 협곡을 달리는 탈것과 참가자들의 실시간 레이스"></canvas><strong id="countdown"></strong></div>
@@ -61,4 +62,4 @@
 <div class="prizes"><label for="places">당첨 인원</label><select id="places"><option value="1">1명</option></select></div>
 <button class="start" id="start"><span aria-hidden="true">▶</span> 레이스 시작</button><p id="msg" role="status"></p></div></section></div>
 <section class="garage"><div class="garagehead"><h2>탈것 도감</h2></div><div id="cards"></div></section>
-</main><script data-race-engine src="./engine.js?v=5"></script><script src="./art.js"></script><script src="./game.js?v=10"></script></body></html>
+</main><script data-race-engine src="./engine.js?v=5"></script><script src="./art.js"></script><script src="./game.js?v=11"></script></body></html>
