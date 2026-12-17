@@ -65,7 +65,7 @@ function carContact(d, cone) {
 }
 function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = false, onImpact) {
   const field = drivers.map((d,i) => ({...d, id:i, halfLength:vehicleWidths[d.kind]/(2*pixelsPerMetre), halfDepth:tyreDepths[d.kind]/(2*lanePixelsPerMetre), oldX:d.x, oldY:d.y, skill:i!==disabled, v:0, stun:0,
-    draftUsed:false, draftUntil:0, fatigue:0, tiredUntil:0, safe:0, slow:0, boost:0, contacts:0, boosts:0, wobbles:0, railCrashes:0,
+    draftUsed:false, draftFromRank:0, draftUntil:0, fatigue:0, tiredUntil:0, safe:0, slow:0, boost:0, contacts:0, boosts:0, wobbles:0, railCrashes:0,
     wobbleUntil:0, wobbleSide:0, boostRoll:random(d.steerSeed ^ 0x96b3a71d),
     rescueUntil:0, rescuedPool:null, rescueFrom:0, rescueTo:0, railRecoveryUntil:0, railExitSide:0, stunOnLanding:false, bounceUntil:0, bounceSide:0, luckyBounce:false, cryUntil:0, bumpUntil:0,
     bounceRoll:random(d.steerSeed ^ 0x2d8f45a1),
@@ -95,18 +95,18 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
     d.luckyBounce=!d.stunOnLanding && vehicleContact && d.bounceRoll()<0.3;
     d.v=d.luckyBounce ? Math.max(14,d.v+4) : d.v*0.8;
   }
-  let highlight=null;
+  const draftStart = 200, draftDuration = 12, draftMultiplier = 1.9;
   function hornChance(car,active,t){
-    if(car.x<finish/2)return;
+    if(car.x<draftStart)return;
     const running=active.slice().sort((a,b)=>b.x-a.x || a.tie-b.tie);
     const firstRank=field.length-running.length+1;
     const chaser=running.find((d,i)=>firstRank+i>Math.ceil(field.length/2) &&
-      !d.draftUsed && d.x>=finish/2 && d.stun<=t && car.x>d.x &&
+      !d.draftUsed && d.x>=draftStart && d.stun<=t && car.x>d.x &&
       car.x-d.x<=10 && Math.abs(car.y-d.y)<=1.8);
     if(!chaser)return;
     chaser.draftUsed=true;
-    chaser.draftUntil=t+3;
-    highlight={id:chaser.id,rank:firstRank+running.indexOf(chaser),until:t+3};
+    chaser.draftUntil=t+draftDuration;
+    chaser.draftFromRank=firstRank+running.indexOf(chaser);
   }
   let left = field.length;
   let tick = 0;
@@ -178,7 +178,7 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
       const catchUp = crowd * Math.max(0, Math.min(1, (frontX - d.x - 8) / 45));
       const baseSpeed = t<d.bounceUntil && d.luckyBounce ? 17 : top[d.kind]*d.pace*paceScale[d.kind]*(t<d.boost ? 1.35 : 1);
       const drafting=t<d.draftUntil;
-      const speed=baseSpeed*(drafting ? 1.65 : 1)*(1 + 0.15*catchUp);
+      const speed=baseSpeed*(drafting ? draftMultiplier : 1)*(1 + 0.15*catchUp);
       const pool=puddles.find(p=>{
         const dx=(d.x-p.x)/p.rx;
         if(Math.abs(dx)>1)return false;
@@ -315,65 +315,69 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
     }
     tick++;
   }
+  // The automatic camera follows an actual climb. Pinned spectators keep their driver.
+  const highlightGain = Math.max(1, Math.ceil(field.length / 10));
+  let highlightTick = -1, highlight = null;
+  function currentHighlight() {
+    if (highlightTick === tick) return highlight;
+    highlightTick = tick;
+    const previous = highlight?.id;
+    highlight = null;
+    const now = tick * dt;
+    if (!field.some(d => d.draftUntil > now && !Number.isFinite(d.time))) return null;
+    const running = field.filter(d => !Number.isFinite(d.time)).sort((a, b) => b.x - a.x || a.tie - b.tie);
+    for (let i = 0; i < running.length; i++) {
+      const d = running[i], rank = field.length - running.length + i + 1;
+      if (d.draftUntil <= now || d.draftFromRank - rank < highlightGain) continue;
+      if (!highlight || d.id === previous) highlight = {id:d.id, rank, until:d.draftUntil};
+      if (d.id === previous) break;
+    }
+    return highlight;
+  }
   const order = () => field.map((_,i)=>i).sort((a,b)=>field[a].time-field[b].time || field[a].tie-field[b].tie);
-  return {field, cones, puddles, coneUp, step, order, get highlight(){return highlight && tick*dt<highlight.until ? highlight : null;}, get done() {return left===0;}, get time() {return tick*dt;}};
+  return {field, cones, puddles, coneUp, step, order, get highlight(){return currentHighlight();}, get done() {return left===0;}, get time() {return tick*dt;}};
 }
 
 // Compare anonymous grids using the same fixed-step physics as the live race.
 const searchBudgetMs = 5000;
-function* closenessScore(setup) {
+const rankCheckpoints = [250, 300, 450, 475];
+
+function* raceTier(setup) {
   const trial = createRace(setup);
-  let checkpoint = 50;
-  let previousLeader = -1;
-  let changes = 0;
-  let lastChange = 0;
-  let lateGap = 0;
-  let lateSamples = 0;
-  let sawFinish = false;
+  const snapshots = [];
+  const count = trial.field.length;
+  const front = Math.min(5, Math.ceil(count / 4));
+  const half = Math.ceil(count / 2);
+  const bigGain = Math.ceil(count / 4);
 
   while (trial.time < 600) {
-    // A quarter-second of simulation moves even the fastest racer less than one checkpoint.
     for (let tick = 0; tick < ticksPerSecond / 4; tick++) trial.step();
-    let first, second, finishers = 0;
+    let leadX = -Infinity, finishers = 0;
     for (const driver of trial.field) {
+      leadX = Math.max(leadX, driver.x);
       if (Number.isFinite(driver.time)) finishers++;
-      if (!first || driver.x > first.x || (driver.x === first.x && driver.tie < first.tie)) {
-        second = first;
-        first = driver;
-      } else if (!second || driver.x > second.x || (driver.x === second.x && driver.tie < second.tie)) {
-        second = driver;
-      }
     }
-
-    if (!finishers && first.x >= checkpoint) {
-      if (previousLeader !== -1 && first.id !== previousLeader) {
-        changes++;
-        lastChange = checkpoint;
-      }
-      previousLeader = first.id;
-      if (checkpoint >= 350) {
-        lateGap += first.x - second.x;
-        lateSamples++;
-      }
-      checkpoint += 25;
-    }
-    if (finishers && !sawFinish) {
-      sawFinish = true;
-      // Two drivers can cross in the same batch. Use interpolated finish times for the winner.
-      const winner = trial.order()[0];
-      if (winner !== previousLeader) {
-        changes++;
-        lastChange = finish;
-      }
+    if (snapshots.length < rankCheckpoints.length && leadX >= rankCheckpoints[snapshots.length]) {
+      const order = trial.field.slice().sort((a, b) => b.x - a.x || a.tie - b.tie);
+      const ranks = [];
+      for (let i = 0; i < count; i++) ranks[order[i].id] = i + 1;
+      snapshots.push(ranks);
     }
     if (finishers >= 2) {
-      const [winner, runnerUp] = trial.order();
-      const finishGap = trial.field[runnerUp].time - trial.field[winner].time;
-      // Use seconds for the score. Roughly ten metres is a second at racing speed.
-      const lateGapSeconds = lateGap / Math.max(1, lateSamples) / 10;
-      const leadPenalty = changes === 0 ? 8 : changes === 1 ? 1 : 0;
-      const earlyLastPassPenalty = Math.max(0, 400 - lastChange) / 100;
-      return finishGap + lateGapSeconds + leadPenalty + earlyLastPassPenalty;
+      const [at250, at300, at450, at475] = snapshots;
+      const [first, second] = trial.order();
+      const finishGap = trial.field[second].time - trial.field[first].time;
+      let tier = finishGap <= 1 ? 3 : 4;
+      for (let id = 0; id < count; id++) {
+        // Both early samples must place this racer behind, and both late samples ahead.
+        const early = Math.min(at250[id], at300[id]);
+        const late = Math.max(at450[id], at475[id]);
+        if (early > half && late <= front) return 0;
+        if (early - late < bigGain) continue;
+        if (late <= front) tier = Math.min(tier, 1);
+        else if (early > half) tier = Math.min(tier, 2);
+      }
+      return tier;
     }
     yield;
   }
@@ -382,16 +386,19 @@ function* closenessScore(setup) {
 
 function createRaceSearch(count, deadline) {
   const result = {completed: 0, best: null};
-  const word = new Uint32Array(1);
-  let offset = crypto.getRandomValues(word)[0] % types.length;
-  let seed, scoring;
+  const words = new Uint32Array(2);
+  let offset = crypto.getRandomValues(words)[0] % types.length;
+  let seed, tieBreak, scoring;
 
   function runUntil(sliceEnd) {
     const stop = Math.min(sliceEnd, deadline);
     while (performance.now() < stop) {
       if (!scoring) {
-        seed = crypto.getRandomValues(word)[0];
-        scoring = closenessScore(grid(count, seed, offset));
+        crypto.getRandomValues(words);
+        seed = words[0];
+        // An independent lottery within each tier works across worker lanes too.
+        tieBreak = words[1] / 4294967296;
+        scoring = raceTier(grid(count, seed, offset));
       }
       const step = scoring.next();
       if (!step.done) continue;
@@ -399,8 +406,9 @@ function createRaceSearch(count, deadline) {
       if (performance.now() >= deadline) return;
       if (Number.isFinite(step.value)) {
         result.completed++;
-        if (!result.best || step.value < result.best.score) {
-          result.best = {seed, offset, score: step.value};
+        const score = step.value + tieBreak;
+        if (!result.best || score < result.best.score) {
+          result.best = {seed, offset, score};
         }
       }
       offset = (offset + 1) % types.length;
@@ -410,7 +418,7 @@ function createRaceSearch(count, deadline) {
   return {result, runUntil};
 }
 
-return {grid, createRace, createRaceSearch, searchBudgetMs, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
+return {grid, createRace, createRaceSearch, raceTier, searchBudgetMs, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
 })();
 if (typeof module !== 'undefined') module.exports = DustRace;
 
