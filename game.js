@@ -500,7 +500,7 @@ el('start').onclick=async()=>{
   cancelAnimationFrame(pendingFrame);
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
   lock(true);
-  el('results').hidden=true;el('nextRace').hidden=true;
+  el('results').hidden=true;
   el('state').textContent='출발 준비';
   showPrepLine();
   el('msg').textContent='';el('countdown').textContent='';
@@ -549,10 +549,10 @@ function frame(now){
       const winningIds=race.order().slice(0,places);
       winners=winningIds.map(i=>people[i].label);
       showRanking(winningIds);
+      el('resultTitle').textContent='당첨자 '+winners.length+'명 확정';
       el('results').hidden=false;
-      el('nextRace').hidden=false;
       el('start').disabled=false;
-      el('start').textContent='다시 레이스';
+      el('start').textContent='다시 추첨';
     }
     if(race.time>=nextHud || race.done){
     nextHud=race.time+.1;
@@ -569,12 +569,12 @@ function frame(now){
   }
   render(elapsed);
   if(!race.done){pendingFrame=requestAnimationFrame(frame);return;}
-  live=false;lock(false);el('start').textContent='▶ 다시 레이스';el('state').textContent='완주';beep(880);
+  live=false;lock(false);el('start').textContent='다시 추첨';el('state').textContent='완주';beep(880);
   const order=race.order();winners=order.slice(0,places).map(i=>people[i].label);
   showRanking(order);
+  el('resultTitle').textContent='레이스 결과';
   el('news').textContent='🏆 '+winners.join(', ')+' 당첨!';el('results').hidden=false;
 };
-el('nextRace').onclick=()=>el('start').click();
 el('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(winners.join('\n'));el('msg').textContent='당첨자 명단을 복사했습니다.';}
   catch{el('msg').textContent='복사를 사용할 수 없어 당첨자 목록을 선택했습니다.';const range=document.createRange();range.setStartBefore(el('ranking').firstChild);range.setEndAfter(el('ranking').children[winners.length-1]);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);}

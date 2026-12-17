@@ -31,7 +31,7 @@
   "image": "https://hyunmook.github.io/prize-draw-game/social-preview.png"
 }
   </script>
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
 <main>
@@ -43,14 +43,17 @@
 <div class="layout"><section class="panel circuit"><div class="panelhead"><h2><i class="flag"></i> 레이스 트랙</h2><span id="state" class="badge">출발 대기</span></div>
 <div class="scene"><canvas id="track" aria-label="사막 협곡을 달리는 탈것과 참가자들의 실시간 레이스"></canvas><strong id="countdown"></strong></div>
 <div class="follow-row"><label for="follow">내 이름 찾기</label><select id="follow"><option value="">선두 자동 관전</option></select></div>
-<div class="telemetry"><div><small>거리</small><b><span id="distance">0</span> <i>/ 500 m</i></b></div><div class="progress"><i id="fill"></i></div><div><small>레이스 타임</small><b id="timer">00:00.0</b></div></div>
-<div class="ticker"><b>중계</b> <span id="news">출발선이 준비됐습니다.</span></div><button type="button" id="nextRace" class="start" hidden>당첨 확정 · 다시 레이스</button></section>
+<div class="telemetry"><div><small>관전 거리</small><b><span id="distance">0</span> <i>/ 500 m</i></b></div><div class="progress"><i id="fill"></i></div><div><small>레이스 타임</small><b id="timer">00:00.0</b></div></div>
+<div class="ticker"><b>중계</b> <span id="news">출발선이 준비됐습니다.</span></div></section>
+<section id="results" class="panel result" aria-labelledby="resultTitle" hidden>
+  <div class="panelhead"><h2 id="resultTitle">레이스 결과</h2><button type="button" id="copy" class="textbtn">당첨자 복사</button></div>
+  <ol id="ranking"></ol>
+</section>
 <section class="panel setup"><div class="panelhead"><h2>참가자 등록</h2></div><div class="controls">
 <div class="labelrow"><label for="names">참가자 명단</label><span class="sample-options" role="group" aria-label="샘플 참가자 수">샘플 <button type="button" class="textbtn" data-sample="5">5명</button> <button type="button" class="textbtn" data-sample="15">15명</button> <button type="button" class="textbtn" data-sample="30">30명</button> <button type="button" class="textbtn" data-sample="50">50명</button></span></div>
 <textarea id="names" aria-describedby="rosterHint" spellcheck="false" placeholder="이름을 붙여넣거나 CSV 파일을 끌어다 놓으세요.&#10;김민수, 이서연, 박지우"></textarea>
 <div class="hint roster-tools"><span id="rosterHint">쉼표·줄바꿈·탭으로 구분</span><button type="button" id="openCsv" class="textbtn" title="CSV 파일로 명단 바꾸기">CSV 불러오기</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><strong id="total">0 / 50명</strong></div>
 <div class="prizes"><label for="places">당첨 인원</label><select id="places"><option value="1">1명</option></select></div>
 <button class="start" id="start"><span aria-hidden="true">▶</span> 레이스 시작</button><p id="msg" role="status"></p></div></section></div>
-<section id="results" class="panel result" hidden><div class="panelhead"><h2>🏁 레이스 결과</h2><button id="copy" class="textbtn">당첨자 복사</button></div><ol id="ranking"></ol></section>
 <section class="garage"><div class="garagehead"><h2>탈것 도감</h2></div><div id="cards"></div></section>
-</main><script data-race-engine src="./engine.js?v=5"></script><script src="./art.js"></script><script src="./game.js?v=6"></script></body></html>
+</main><script data-race-engine src="./engine.js?v=5"></script><script src="./art.js"></script><script src="./game.js?v=7"></script></body></html>
