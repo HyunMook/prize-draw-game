@@ -88,18 +88,35 @@ function roster() {
     return {name:s,label:totals.get(s)>1?s+' ('+seen.get(s)+')':s,id:i+1};
   });
 }
+function writeRoster(names) {
+  // Quote separators so a name imported from CSV stays a single entrant.
+  el('names').value = names.map(name => /[",\r\n\t]/.test(name)
+    ? '"' + name.replace(/"/g, '""') + '"' : name).join('\n');
+  updateCounts();
+}
+function updateResultActions(count) {
+  const busy = el('start').disabled;
+  el('redraw').disabled = busy || count < 2 || count > maxEntrants;
+  el('excludeWinners').disabled = busy || !winners.length || el('names').value !== drawnRoster;
+}
+function updateFollow(entries) {
+  const picker=el('follow'), previous=picker.value, label=picker.selectedOptions[0]?.text;
+  picker.replaceChildren(new Option('선두 자동 관전',''), ...entries.slice(0,maxEntrants).map(p=>new Option(p.label,String(p.id))));
+  picker.value=entries.some(p=>String(p.id)===previous && p.label===label)?previous:'';
+}
 function updateCounts() {
   rosterRevision++;
   if (!el('names').disabled) el('start').disabled = false;
-  const entries=roster(), picker=el('follow'), previous=picker.value;
-  picker.replaceChildren(new Option('선두 자동 관전',''), ...entries.slice(0,maxEntrants).map(p=>new Option(p.label,String(p.id))));
-  picker.value=entries.some(p=>String(p.id)===previous)?previous:'';
+  const entries=roster();
+  if (!race) updateFollow(entries);
   const n=entries.length, old=Number(el('places').value)||1;
   el('total').textContent=n+' / '+maxEntrants+'명';
   el('places').replaceChildren();
   for(let i=1;i<=Math.max(1,Math.min(maxEntrants,n));i++) el('places').add(new Option(i+'명',i));
   el('places').value=Math.min(old,Math.max(1,Math.min(n,maxEntrants)));
   el('msg').textContent=n>maxEntrants?'최대 '+maxEntrants+'명까지 함께 달릴 수 있어요.':'';
+  el('drawNotice').textContent='';
+  updateResultActions(n);
 }
 el('names').oninput=updateCounts;
 const csvInput = el('csvFile');
@@ -115,6 +132,7 @@ async function importCsv(files) {
   const revision = ++rosterRevision;
   const [file] = files;
   el('start').disabled = true;
+  updateResultActions(roster().length);
   try {
     if (files.length !== 1) throw new Error('CSV 파일을 한 번에 하나씩 불러와 주세요.');
     if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') throw new Error('.csv 파일을 선택해 주세요.');
@@ -126,15 +144,15 @@ async function importCsv(files) {
     const text = readCsvText(bytes);
     if (text.includes('\0')) throw new Error('CSV 텍스트 파일을 선택해 주세요.');
     const names = csvNames(text);
-    // Keep quoted names intact when the editable roster is read again at race start.
-    el('names').value = names.map(name => /[",\r\n\t]/.test(name)
-      ? '"' + name.replace(/"/g, '""') + '"' : name).join('\n');
-    updateCounts();
+    writeRoster(names);
     el('msg').textContent = names.length + '명의 참가자를 불러왔어요.';
   } catch (error) {
     if (revision === rosterRevision) el('msg').textContent = error.message;
   } finally {
-    if (revision === rosterRevision && !el('names').disabled) el('start').disabled = false;
+    if (revision === rosterRevision && !el('names').disabled) {
+      el('start').disabled = false;
+      updateResultActions(roster().length);
+    }
   }
 }
 
@@ -383,6 +401,7 @@ function render(elapsed=0){
   if(race){drawImpacts(sx,sy,clock);drawNames(labels,w);}
 }
 let pendingFrame=0;
+let drawnRoster='';
 function showRanking(order){
   el('ranking').replaceChildren(...order.map((i,j)=>{
     const li=document.createElement('li');
@@ -490,8 +509,10 @@ el('start').onclick=async()=>{
   preparing=true;
   cancelAnimationFrame(pendingFrame);
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
+  updateFollow(names);
   lock(true);
   el('results').hidden=true;
+  el('drawNotice').textContent='';
   el('state').textContent='출발 준비';
   showPrepLine();
   el('msg').textContent='';el('countdown').textContent='';
@@ -536,15 +557,6 @@ function frame(now){
     while(carry>=DustRace.dt&&!race.done){
       race.step();carry-=DustRace.dt;
     }
-    if(!winners.length && race.field.filter(d=>Number.isFinite(d.time)).length>=places){
-      const winningIds=race.order().slice(0,places);
-      winners=winningIds.map(i=>people[i].label);
-      showRanking(winningIds);
-      el('resultTitle').textContent='당첨자 '+winners.length+'명 확정';
-      el('results').hidden=false;
-      el('start').disabled=false;
-      el('start').textContent='다시 추첨';
-    }
     if(race.time>=nextHud || race.done){
     nextHud=race.time+.1;
     const leader=watchedDriver();
@@ -557,14 +569,35 @@ function frame(now){
     const t=race.time;el('timer').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(1).padStart(4,'0');
     el('news').textContent=race.highlight ? race.highlight.rank+'위 '+people[race.highlight.id].label+' · 꽁무니 찬스!' : rank.map((i,j)=>(j+1)+'위 '+people[i].label).join('　·　');
     }
+    if(!winners.length && race.field.filter(d=>Number.isFinite(d.time)).length>=places){
+      const winningIds=race.order().slice(0,places);
+      winners=winningIds.map(i=>people[i].label);
+      drawnRoster=el('names').value;
+      showRanking(winningIds);
+      lock(false);
+      updateResultActions(people.length);
+      el('start').textContent='다시 추첨';
+      el('resultTitle').textContent='당첨자 '+places+'명 확정';
+      el('results').hidden=false;
+      beep(880);
+    }
   }
   render(elapsed);
   if(!race.done){pendingFrame=requestAnimationFrame(frame);return;}
-  live=false;lock(false);el('start').textContent='다시 추첨';el('state').textContent='완주';beep(880);
-  const order=race.order();winners=order.slice(0,places).map(i=>people[i].label);
-  showRanking(order);
+  live=false;
+  el('state').textContent='완주';
   el('resultTitle').textContent='레이스 결과';
-  el('news').textContent='🏆 '+winners.join(', ')+' 당첨!';el('results').hidden=false;
+  showRanking(race.order());
+  el('news').textContent='모든 참가자가 완주했습니다.';
+};
+el('redraw').onclick=()=>el('start').click();
+el('excludeWinners').onclick=()=>{
+  if(el('excludeWinners').disabled || el('names').value!==drawnRoster)return;
+  const ids=new Set(race.order().slice(0,places).map(i=>people[i].id));
+  const remaining=roster().filter(person=>!ids.has(person.id));
+  writeRoster(remaining.map(person=>person.name));
+  el('drawNotice').textContent='당첨자 '+ids.size+'명을 제외했어요. 남은 참가자 '+remaining.length+'명.'+
+    (remaining.length<2?' 다음 추첨을 하려면 참가자를 2명 이상 입력해 주세요.':'');
 };
 el('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(winners.join('\n'));el('msg').textContent='당첨자 명단을 복사했습니다.';}

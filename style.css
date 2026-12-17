@@ -25,3 +25,8 @@ body,#dusty-dash{color-scheme:light;background:#f5f1e7;color:#242531}
 
 @media(min-width:801px){.layout>.setup{grid-column:2;grid-row:1}}
 .result .textbtn{min-height:44px;white-space:nowrap}
+.draw-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.draw-actions button{min-height:44px;padding:7px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--paper);font-weight:bold}
+.draw-actions #redraw{background:#ffb44f}
+#drawNotice{flex-basis:100%;margin:0;font-size:14px}
+#drawNotice:empty{display:none}
