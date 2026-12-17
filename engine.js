@@ -72,11 +72,16 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
     obstacleIndex:0, passY:null, target:d.y, rand:random(d.steerSeed), time:Infinity}));
   // A crowded grid needs a longer run-up between full car stalls.
   const carRecoverySeconds = Math.min(6.5, 1.5 + Math.max(0, field.length - 5) * 0.2);
+  // Repeated contacts on a full grid can strand a scooter or stroller for most of a lap.
+  const crowd = Math.max(0, Math.min(1, (field.length - 10) / 40));
+  const stunScale = [1, 1 - 0.37*crowd, 1, 1, 1 - 0.52*crowd];
+  const recoverySeconds = [carRecoverySeconds, 1 + 2.5*crowd, 1, 1, 1 + 3.8*crowd];
+  const paceScale = [1, 1, 1 + 0.07*crowd, 1 + 0.06*crowd, 1];
   const coneUp = cones.map(() => true);
   function hit(d,t,duration=penaltySeconds) {
     if (d.safe > t) return;
-    d.stun = t+duration;
-    d.safe = d.stun + (d.kind===0 ? carRecoverySeconds : 1);
+    d.stun = t + duration * stunScale[d.kind];
+    d.safe = d.stun + recoverySeconds[d.kind];
     d.v = 0;
     d.wobbleUntil = 0;
     d.boost = 0;
@@ -109,6 +114,7 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
     if (!left) return;
     const t = tick*dt;
     const active = field.filter(d => !Number.isFinite(d.time));
+    const frontX = active.reduce((front, d) => Math.max(front, d.x), -Infinity);
     // Finished drivers retain their podium places.
     const podiumSlots=Math.max(0,3-(field.length-active.length));
     const podium=podiumSlots ? active.slice().sort((a,b)=>b.x-a.x || a.tie-b.tie).slice(0,podiumSlots) : [];
@@ -121,8 +127,8 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
         const leading=active.length===field.length && slot===0;
         d.fatigue+=dt/(leading ? 1.5 : 5);
         if(d.fatigue>=1-1e-10){
-          d.tiredUntil=t+penaltySeconds;
-          d.v=0;
+          d.tiredUntil = t + penaltySeconds * (1 - 0.70*crowd);
+          d.v *= 0.8*crowd;
           d.fatigue=0;
         }
       }
@@ -169,9 +175,10 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
       }
       if (t < d.stun || t < d.tiredUntil) continue;
       const cart = d.kind===2 && d.skill;
-      const baseSpeed = t<d.bounceUntil && d.luckyBounce ? 17 : top[d.kind]*d.pace*(t<d.boost ? 1.35 : 1);
+      const catchUp = crowd * Math.max(0, Math.min(1, (frontX - d.x - 8) / 45));
+      const baseSpeed = t<d.bounceUntil && d.luckyBounce ? 17 : top[d.kind]*d.pace*paceScale[d.kind]*(t<d.boost ? 1.35 : 1);
       const drafting=t<d.draftUntil;
-      const speed=baseSpeed*(drafting ? 1.65 : 1);
+      const speed=baseSpeed*(drafting ? 1.65 : 1)*(1 + 0.15*catchUp);
       const pool=puddles.find(p=>{
         const dx=(d.x-p.x)/p.rx;
         if(Math.abs(dx)>1)return false;
@@ -194,10 +201,10 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
       }
       const limit = Math.min(d.inPuddle ? speed*0.55 : Infinity, speed*(t<d.slow ? 0.5 : 1), d.blocked ? 5 : Infinity,
         t<d.bounceUntil && !d.luckyBounce ? 5 : Infinity,
-        t<d.cryUntil ? speed*0.65 : Infinity, t<d.bumpUntil ? speed*0.80 : Infinity);
+        t<d.cryUntil ? speed*(0.65 - 0.23*crowd) : Infinity, t<d.bumpUntil ? speed*0.80 : Infinity);
       const recovering=t>=d.bounceUntil && t<d.railRecoveryUntil;
       const acceleration=recovering ? 2 : drafting ? 18 : cart || t<d.boost ? 10 : accel[d.kind];
-      d.v = Math.min(limit, d.v+acceleration*(t<d.engineLagUntil ? 0.5 : 1)*dt);
+      d.v = Math.min(limit, d.v+acceleration*(1 + 0.75*catchUp)*(t<d.engineLagUntil ? 0.5 : 1)*dt);
       d.x += d.v*dt;
       // Hold a passing line until the front obstacle is behind us.
       while (d.obstacleIndex < cones.length &&
