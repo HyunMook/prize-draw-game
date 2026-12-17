@@ -30,10 +30,29 @@ body,#dusty-dash{color-scheme:light;background:#f5f1e7;color:#242531}
 .draw-actions #redraw{background:#ffb44f}
 #drawNotice{flex-basis:100%;margin:0;font-size:14px}
 #drawNotice:empty{display:none}
-#fullscreen{min-height:40px;padding:6px 12px;border:1px solid var(--edge);border-radius:4px;background:#fff8e9;font-size:14px;font-weight:bold;white-space:nowrap}
+.circuit .panelhead{gap:8px}
+.circuit .panelhead .badge{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fullscreen,#trackAction{min-height:36px;padding:6px 12px;border:1px solid var(--edge);border-radius:4px;background:#fff8e9;font-size:14px;font-weight:bold;white-space:nowrap}
+#trackAction{display:none}
+#screenNotice{margin:0;padding:7px 14px;background:#fff8e9}
 @media(max-width:800px) and (pointer:coarse){#fullscreen{display:none}}
-:root:fullscreen main{width:96%;max-width:none;padding-top:12px}
-@media(min-width:801px){
-  :root:fullscreen .layout{grid-template-columns:minmax(0,1fr) clamp(265px,21vw,360px)}
-  :root:fullscreen .mast h1{font-size:clamp(32px,3vw,48px)}
+.circuit:fullscreen{
+  display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto auto;
+  grid-template-areas:"head head" "scene scene" "follow telemetry" "ticker ticker";
+  gap:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:var(--paper)
+}
+.circuit:fullscreen .panelhead{grid-area:head;padding:5px 14px;min-height:0}
+.circuit:fullscreen .panelhead h2{font-size:16px}
+.circuit:fullscreen .scene{grid-area:scene;min-width:0;min-height:0}
+.circuit:fullscreen canvas{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+.circuit:fullscreen .follow-row{grid-area:follow;padding:4px 14px;gap:8px}
+.circuit:fullscreen .follow-row select{width:clamp(8em,14vw,18em);min-height:36px}
+.circuit:fullscreen #trackAction:not([hidden]){display:block;background:#ffb44f}
+.circuit:fullscreen .telemetry{grid-area:telemetry;border:0;padding:4px 14px}
+.circuit:fullscreen .ticker{grid-area:ticker;padding:4px 14px}
+.circuit:fullscreen #screenNotice:not([hidden]){position:absolute;top:3rem;right:1rem;z-index:1}
+@media(max-width:700px){
+  .circuit:fullscreen .follow-row label,.circuit:fullscreen .telemetry .progress{display:none}
+  .circuit:fullscreen .telemetry{justify-content:space-evenly;gap:4px}
 }

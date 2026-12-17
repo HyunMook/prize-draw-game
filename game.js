@@ -181,20 +181,37 @@ for(const button of sampleButtons){
   };
 }
 const fullscreenButton=el('fullscreen');
-if(document.fullscreenEnabled && document.documentElement.requestFullscreen){
+const circuit=el('circuit');
+function updateTrackAction(){
+  const action=el('trackAction');
+  const count=roster().length;
+  action.hidden=preparing || (live && !winners.length);
+  action.textContent=winners.length?'당첨 결과 보기':count>=2 && count<=maxEntrants?'레이스 시작':'참가자 등록';
+}
+if(document.fullscreenEnabled && circuit.requestFullscreen){
   fullscreenButton.hidden=false;
   document.addEventListener('fullscreenchange',()=>{
-    fullscreenButton.textContent=document.fullscreenElement?'전체화면 종료':'전체화면';
+    fullscreenButton.textContent=document.fullscreenElement===circuit?'전체화면 종료':'관전 전체화면';
     el('screenNotice').hidden=true;
+    updateTrackAction();
   });
   fullscreenButton.onclick=async()=>{
     try {
-      if(document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
+      if(document.fullscreenElement===circuit) await document.exitFullscreen();
+      else await circuit.requestFullscreen();
     } catch {
       el('screenNotice').textContent='전체화면 전환이 차단됐어요. 게임을 새 탭에서 열어 주세요.';
       el('screenNotice').hidden=false;
     }
+  };
+  el('trackAction').onclick=async()=>{
+    const count=roster().length;
+    if(!winners.length && count>=2 && count<=maxEntrants){
+      el('start').click();
+      return;
+    }
+    await document.exitFullscreen();
+    el(winners.length?'resultTitle':'names').focus();
   };
 }
 let audio=null,loud=false;
@@ -214,9 +231,12 @@ function beep(freq){
   osc.start();osc.stop(audio.currentTime+.16);
 }
 const canvas=el('track'), ctx=canvas.getContext('2d');
-const viewWidth=490,viewHeight=200;
+const viewHeight=200;
+let viewWidth=490;
 function resizeTrack(){
   const box=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1);
+  if(!box.width || !box.height)return;
+  viewWidth=document.fullscreenElement===circuit ? viewHeight*box.width/box.height : 490;
   canvas.width=Math.max(viewWidth,Math.round(box.width*ratio));
   canvas.height=Math.max(viewHeight,Math.round(box.height*ratio));
   ctx.setTransform(canvas.width/viewWidth,0,0,canvas.height/viewHeight,0,0);
@@ -302,13 +322,14 @@ function watchedDriver(){
 }
 function drawNames(labels,w){
   const boxes=[];
+  const labelScale=document.fullscreenElement===circuit ? Math.min(1,400/canvas.clientHeight) : 1;
   labels.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||a.id-b.id);
   for(const tag of labels){
     if(tag.x<0 || tag.x>w)continue;
-    const size=tag.pinned?18:14;
+    const size=(tag.pinned?18:14)*labelScale;
     ctx.font='bold '+size+'px sans-serif';
     const text=tag.name+(tag.effect?' '+tag.effect:'');
-    const width=Math.min(w-8,ctx.measureText(text).width+10),height=size+5;
+    const width=Math.min(w-8,ctx.measureText(text).width+10*labelScale),height=size+5*labelScale;
     const left=Math.max(4,Math.min(w-width-4,tag.x-width/2));
     let y=Math.max(3,tag.y-height);
     while(boxes.some(b=>left<b.right+2 && left+width>b.left-2 && y<b.bottom+2 && y+height>b.y-2)) y-=height+2;
@@ -318,7 +339,7 @@ function drawNames(labels,w){
     ctx.beginPath();ctx.moveTo(tag.x,tag.y);ctx.lineTo(tag.x,y+height);ctx.stroke();
     ctx.fillStyle=tag.pinned?'#ffe477':'#272736';ctx.fillRect(left,y,width,height);
     ctx.fillStyle=tag.pinned?'#211e27':'#fffaf0';ctx.textAlign='center';
-    ctx.fillText(text,left+width/2,y+size,width-8);
+    ctx.fillText(text,left+width/2,y+size,width-8*labelScale);
   }
   ctx.textAlign='left';
 }
@@ -332,7 +353,8 @@ function render(elapsed=0){
   }):null;
   const leader=race && watchedDriver();
   const lead=race ? (leader ? visibleField[leader.id].x : DustRace.finish) : 0;
-  const target=race ? lead-17-Math.min(38,lead*0.28) : -17;
+  const leadOffset=Math.min(17+Math.min(38,lead*0.28),w*.56/DustRace.pixelsPerMetre);
+  const target=race ? lead-leadOffset : -17;
   const cam=followCamera(target,elapsed);
   DesertArt.landscape(ctx,w,200,cam);
   const sx=x=>(x-cam)*DustRace.pixelsPerMetre;
@@ -525,6 +547,7 @@ el('start').onclick=async()=>{
   preparing=true;
   cancelAnimationFrame(pendingFrame);
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
+  updateTrackAction();
   updateFollow(names);
   lock(true);
   el('results').hidden=true;
@@ -572,6 +595,7 @@ el('start').onclick=async()=>{
     clearInterval(prepTimer);
     el('countdown').textContent='';
     preparing=false;
+    updateTrackAction();
   }
 };
 function frame(now){
@@ -602,6 +626,7 @@ function frame(now){
     el('start').textContent='다시 추첨';
     el('resultTitle').textContent='당첨자 '+places+'명 확정';
     el('results').hidden=false;
+    updateTrackAction();
     beep(880);
   }
   render(elapsed);
