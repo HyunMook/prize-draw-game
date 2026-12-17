@@ -289,11 +289,73 @@ function lock(locked) {
   for(const button of sampleButtons) button.disabled=locked;
   for(const id of ['names','places','start'])el(id).disabled=locked;
 }
+async function selectCloseRace(count, deadline, onProgress) {
+  const local = DustRace.createRaceSearch(count, deadline);
+  const workers = [];
+  const engineScript = document.querySelector('script[data-race-engine]');
+  let blobUrl;
+  try {
+    if (typeof Worker === 'function' && engineScript) {
+      if (!engineScript.src) {
+        blobUrl = URL.createObjectURL(new Blob([engineScript.textContent], {type:'text/javascript'}));
+      }
+      const workerCount = Math.min(3, (navigator.hardwareConcurrency || 2) - 1);
+      for (let i = 0; i < workerCount; i++) {
+        let worker;
+        try {
+          worker = new Worker(engineScript.src || blobUrl);
+        } catch {
+          break; // Some browsers disallow workers for local files.
+        }
+        const lane = {worker, result:{completed:0, best:null}};
+        workers.push(lane);
+        lane.finished = new Promise(resolve => {
+          worker.onmessage = ({data}) => {
+            lane.result = data.result;
+            if (data.done) resolve();
+          };
+          worker.onerror = resolve;
+        });
+        worker.postMessage({count, endTime:performance.timeOrigin + deadline});
+      }
+    }
+
+    let nextUpdate = 0;
+    while (performance.now() < deadline) {
+      local.runUntil(performance.now() + 10);
+      const now = performance.now();
+      if (now >= nextUpdate) {
+        const completed = workers.reduce((sum, lane) => sum + lane.result.completed, local.result.completed);
+        onProgress(completed, Math.max(0, deadline - now));
+        nextUpdate = now + 100;
+      }
+      if (now < deadline) await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    // Collect the final messages already in flight. An unresponsive worker can't hold up the start.
+    if (workers.length) {
+      await Promise.race([
+        Promise.all(workers.map(lane => lane.finished)),
+        new Promise(resolve => setTimeout(resolve, 100))
+      ]);
+    }
+    let {completed, best} = local.result;
+    for (const {result} of workers) {
+      completed += result.completed;
+      if (result.best && (!best || result.best.score < best.score)) best = result.best;
+    }
+    const setup = best ? DustRace.grid(count, best.seed, best.offset) : null;
+    return {completed, setup};
+  } finally {
+    for (const {worker} of workers) worker.terminate();
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+  }
+}
 let preparing = false;
 el('start').onclick=async()=>{
   if(preparing || (live && !winners.length))return;
   const names=roster();
   if(names.length<2||names.length>maxEntrants){el('msg').textContent='참가자를 2~'+maxEntrants+'명 입력해 주세요.';el('names').focus();return;}
+  const deadline=performance.now()+DustRace.searchBudgetMs;
   preparing=true;
   cancelAnimationFrame(pendingFrame);
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
@@ -305,12 +367,16 @@ el('start').onclick=async()=>{
   el('timer').textContent='00:00.0';el('distance').textContent='0';el('fill').style.width='0';
   cameraX=-17;cameraVelocity=0;render();
   try {
-    const seeds=crypto.getRandomValues(new Uint32Array(DustRace.candidateCount));
-    const [kindWord]=crypto.getRandomValues(new Uint32Array(1));
-    const setup=await DustRace.selectCloseRace(names.length,seeds,kindWord%vehicles.length,(at,total)=>{
-      el('news').textContent='접전 고르는 중 · 후보 '+at+' / '+total;
-      return new Promise(resolve=>setTimeout(resolve,0));
+    const {setup, completed}=await selectCloseRace(names.length,deadline,(scored,remaining)=>{
+      el('news').textContent='접전 고르는 중 · '+scored+'판 비교 완료 · 남은 시간 '+(remaining/1000).toFixed(1)+'초';
     });
+    if (!setup) {
+      lock(false);el('state').textContent='출발 대기';el('start').textContent='▶ 레이스 시작';
+      el('news').textContent='출발선이 준비됐습니다.';
+      el('msg').textContent='5초 안에 끝난 후보 경기가 없어요. 화면을 열어 둔 채 다시 시작해 주세요.';
+      return;
+    }
+    el('msg').textContent='5초 동안 '+completed+'판을 비교해 고른 경기예요.';
     // Assign names only after selection, independently of the drivers and their results.
     const words=crypto.getRandomValues(new Uint32Array(names.length));
     for(let i=names.length-1;i>0;i--){

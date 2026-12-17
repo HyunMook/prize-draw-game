@@ -18,7 +18,7 @@ function random(seed) {
   };
 }
 
-function grid(n, seed) {
+function grid(n, seed, kindOffset = 0) {
   const rand = random(seed);
   const slots = Array.from({length:n}, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {
@@ -43,7 +43,7 @@ function grid(n, seed) {
     }
   }
   const drivers = slots.map((slot, i) => ({
-    kind:i%5, x:-Math.floor(slot/5)*startingRowGap, y:slot%5*2-4,
+    kind:(i+kindOffset)%types.length, x:-Math.floor(slot/5)*startingRowGap, y:slot%5*2-4,
     phase:rand()*Math.PI*2, pace:0.9+rand()*0.2, fire:4+rand()*5,
     steerSeed:Math.floor(rand()*4294967296), tie:rand()
   }));
@@ -313,7 +313,7 @@ function createRace({drivers, cones, puddles=[]}, disabled = -1, trikeStuns = fa
 }
 
 // Compare anonymous grids using the same fixed-step physics as the live race.
-const candidateCount = 12;
+const searchBudgetMs = 5000;
 function* closenessScore(setup) {
   const trial = createRace(setup);
   let checkpoint = 50;
@@ -373,31 +373,49 @@ function* closenessScore(setup) {
   return Infinity;
 }
 
-async function selectCloseRace(count, seeds, firstKind, onProgress) {
-  let bestSetup;
-  let bestScore = Infinity;
-  let yieldAt = performance.now() + 12;
-  for (let i = 0; i < seeds.length; i++) {
-    const setup = grid(count, seeds[i]);
-    for (const driver of setup.drivers) driver.kind = (driver.kind + firstKind + i) % types.length;
-    const scoring = closenessScore(setup);
-    let result = scoring.next();
-    while (!result.done) {
-      if (onProgress && performance.now() >= yieldAt) {
-        await onProgress(i + 1, seeds.length);
-        yieldAt = performance.now() + 12;
+function createRaceSearch(count, deadline) {
+  const result = {completed: 0, best: null};
+  const word = new Uint32Array(1);
+  let offset = crypto.getRandomValues(word)[0] % types.length;
+  let seed, scoring;
+
+  function runUntil(sliceEnd) {
+    const stop = Math.min(sliceEnd, deadline);
+    while (performance.now() < stop) {
+      if (!scoring) {
+        seed = crypto.getRandomValues(word)[0];
+        scoring = closenessScore(grid(count, seed, offset));
       }
-      result = scoring.next();
-    }
-    if (result.value < bestScore) {
-      bestScore = result.value;
-      bestSetup = setup;
+      const step = scoring.next();
+      if (!step.done) continue;
+      // A batch can straddle the deadline. Only compare scores finished in time.
+      if (performance.now() >= deadline) return;
+      if (Number.isFinite(step.value)) {
+        result.completed++;
+        if (!result.best || step.value < result.best.score) {
+          result.best = {seed, offset, score: step.value};
+        }
+      }
+      offset = (offset + 1) % types.length;
+      scoring = null;
     }
   }
-  if (!bestSetup) throw new Error('No candidate reached the finish');
-  return bestSetup;
+  return {result, runUntil};
 }
 
-return {grid, createRace, selectCloseRace, candidateCount, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
+return {grid, createRace, createRaceSearch, searchBudgetMs, types, dt, finish, vehicleWidths, pixelsPerMetre, lanePixelsPerMetre};
 })();
 if (typeof module !== 'undefined') module.exports = DustRace;
+
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+  self.onmessage = ({data}) => {
+    // Workers and the page have different performance.now() origins.
+    const deadline = data.endTime - performance.timeOrigin;
+    const search = DustRace.createRaceSearch(data.count, deadline);
+    while (performance.now() < deadline) {
+      search.runUntil(performance.now() + 100);
+      self.postMessage({result: search.result, done: false});
+    }
+    self.postMessage({result: search.result, done: true});
+  };
+}
