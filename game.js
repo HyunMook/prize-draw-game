@@ -404,7 +404,7 @@ function lock(locked) {
   for(const button of sampleButtons) button.disabled=locked;
   for(const id of ['names','openCsv','csvFile','places','start'])el(id).disabled=locked;
 }
-async function selectCloseRace(count, deadline, onProgress) {
+async function selectCloseRace(count, deadline) {
   const local = DustRace.createRaceSearch(count, deadline);
   const workers = [];
   const engineScript = document.querySelector('script[data-race-engine]');
@@ -435,16 +435,9 @@ async function selectCloseRace(count, deadline, onProgress) {
       }
     }
 
-    let nextUpdate = 0;
     while (performance.now() < deadline) {
       local.runUntil(performance.now() + 10);
-      const now = performance.now();
-      if (now >= nextUpdate) {
-        const completed = workers.reduce((sum, lane) => sum + lane.result.completed, local.result.completed);
-        onProgress(completed, Math.max(0, deadline - now));
-        nextUpdate = now + 100;
-      }
-      if (now < deadline) await new Promise(resolve => setTimeout(resolve, 0));
+      if (performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 0));
     }
     // Collect the final messages already in flight. An unresponsive worker can't hold up the start.
     if (workers.length) {
@@ -453,18 +446,50 @@ async function selectCloseRace(count, deadline, onProgress) {
         new Promise(resolve => setTimeout(resolve, 100))
       ]);
     }
-    let {completed, best} = local.result;
+    let {best} = local.result;
     for (const {result} of workers) {
-      completed += result.completed;
       if (result.best && (!best || result.best.score < best.score)) best = result.best;
     }
-    const setup = best ? DustRace.grid(count, best.seed, best.offset) : null;
-    return {completed, setup};
+    return best ? DustRace.grid(count, best.seed, best.offset) : null;
   } finally {
     for (const {worker} of workers) worker.terminate();
     if (blobUrl) URL.revokeObjectURL(blobUrl);
   }
 }
+const prepLines = [
+  '우는 아이 달래서 유모차 태우는 중',
+  '마트 앞에서 버려진 카트 주워 오는 중',
+  '자동차 시동 거는 중',
+  '세발자전거에 무릎 끼워 넣는 중',
+  '스쿠터 거울로 앞머리 보는 중',
+  '카트 뽑을 백 원 빌리는 중',
+  '유모차 밑에서 쪽쪽이 찾는 중',
+  '자동차 문을 엉덩이로 닫는 중',
+  '세발자전거 바구니에 간식 싣는 중',
+  '헬멧에 접힌 귀 펴는 중',
+  '왼쪽으로만 가는 카트 달래는 중',
+  '유모차 손님한테 출발 허락받는 중',
+  '자동차 라디오에서 노동요 찾는 중',
+  '세발자전거에 보조 바퀴 대 보는 중',
+  '스쿠터에 앉아서 입으로 부릉대는 중',
+  '카트 바퀴에 낀 영수증 빼는 중',
+  '곰 인형도 유모차에 태우는 중',
+  '제 경적에 놀란 운전자 달래는 중',
+  '페달에서 벗겨진 슬리퍼 줍는 중',
+  '출발선에 누운 고양이 기다리는 중'
+];
+for (let i = prepLines.length - 1; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [prepLines[i], prepLines[j]] = [prepLines[j], prepLines[i]];
+}
+let nextPrepLine = 0;
+function showPrepLine() {
+  const line = prepLines[nextPrepLine];
+  nextPrepLine = (nextPrepLine + 1) % prepLines.length;
+  el('news').textContent = line;
+  el('start').textContent = line;
+}
+
 let preparing = false;
 el('start').onclick=async()=>{
   if(preparing || (live && !winners.length))return;
@@ -476,22 +501,20 @@ el('start').onclick=async()=>{
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
   lock(true);
   el('results').hidden=true;el('nextRace').hidden=true;
-  el('state').textContent='경기 준비 중';el('start').textContent='접전 고르는 중…';
-  el('news').textContent='후보 경기를 시뮬레이션하고 있습니다.';
+  el('state').textContent='출발 준비';
+  showPrepLine();
   el('msg').textContent='';el('countdown').textContent='';
   el('timer').textContent='00:00.0';el('distance').textContent='0';el('fill').style.width='0';
   cameraX=-17;cameraVelocity=0;render();
+  const prepTimer = setInterval(showPrepLine, 1700);
   try {
-    const {setup, completed}=await selectCloseRace(names.length,deadline,(scored,remaining)=>{
-      el('news').textContent='접전 고르는 중 · '+scored+'판 비교 완료 · 남은 시간 '+(remaining/1000).toFixed(1)+'초';
-    });
+    const setup = await selectCloseRace(names.length, deadline);
     if (!setup) {
       lock(false);el('state').textContent='출발 대기';el('start').textContent='▶ 레이스 시작';
       el('news').textContent='출발선이 준비됐습니다.';
-      el('msg').textContent='5초 안에 끝난 후보 경기가 없어요. 화면을 열어 둔 채 다시 시작해 주세요.';
+      el('msg').textContent='출발 준비가 늦어졌어요. 화면을 열어 둔 채 다시 시작해 주세요.';
       return;
     }
-    el('msg').textContent='5초 동안 '+completed+'판을 비교해 고른 경기예요.';
     // Assign names only after selection, independently of the drivers and their results.
     const words=crypto.getRandomValues(new Uint32Array(names.length));
     for(let i=names.length-1;i>0;i--){
@@ -508,6 +531,7 @@ el('start').onclick=async()=>{
     lock(false);el('state').textContent='출발 대기';el('start').textContent='▶ 레이스 시작';
     el('news').textContent='출발선이 준비됐습니다.';el('msg').textContent='경기를 준비하지 못했어요. 다시 시작해 주세요.';
   } finally {
+    clearInterval(prepTimer);
     preparing=false;
   }
 };
