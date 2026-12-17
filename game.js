@@ -206,7 +206,7 @@ function resizeTrack(){
   ctx.imageSmoothingEnabled=false;
   render();
 }
-let race=null, people=[], winners=[], places=1, serial=0, live=false, carry=0, prev=0, count=0, lastCount=0;
+let race=null, people=[], winners=[], places=1, serial=0, live=false, carry=0, prev=0;
 let impacts=[],reactions=[],nextHud=0,lastSound=-1;
 function impact(type,x,y,a,b,side,t){
   const cart=a.kind===2||b?.kind===2;
@@ -505,7 +505,6 @@ el('start').onclick=async()=>{
   if(preparing || (live && !winners.length))return;
   const names=roster();
   if(names.length<2||names.length>maxEntrants){el('msg').textContent='참가자를 2~'+maxEntrants+'명 입력해 주세요.';el('names').focus();return;}
-  const deadline=performance.now()+DustRace.searchBudgetMs;
   preparing=true;
   cancelAnimationFrame(pendingFrame);
   live=false;race=null;winners=[];impacts=[];reactions=[];nextHud=0;lastSound=-1;
@@ -514,11 +513,20 @@ el('start').onclick=async()=>{
   el('results').hidden=true;
   el('drawNotice').textContent='';
   el('state').textContent='출발 준비';
-  showPrepLine();
-  el('msg').textContent='';el('countdown').textContent='';
+  el('msg').textContent='';
   el('timer').textContent='00:00.0';el('distance').textContent='0';el('fill').style.width='0';
   cameraX=-17;cameraVelocity=0;render();
-  const prepTimer = setInterval(showPrepLine, 1700);
+  const deadline=performance.now()+DustRace.searchBudgetMs;
+  function updateCountdown() {
+    const seconds=Math.ceil((deadline-performance.now())/1000);
+    const label=el('countdown');
+    if(seconds<=0 || label.textContent===String(seconds))return;
+    label.textContent=String(seconds);
+    if(seconds%2===1)showPrepLine();
+    beep(370);
+  }
+  updateCountdown();
+  const prepTimer=setInterval(updateCountdown, 50);
   try {
     const setup = await selectCloseRace(names.length, deadline);
     if (!setup) {
@@ -535,29 +543,27 @@ el('start').onclick=async()=>{
     }
     race=DustRace.createRace(setup,-1,false,impact);people=names;places=Number(el('places').value);
     serial++;el('serial').textContent=String(serial).padStart(2,'0');
-    el('start').textContent='레이스 진행 중';el('state').textContent='출발 준비';
-    el('news').textContent=names.length+'명의 레이서가 출발선에 섰습니다.';
-    live=true;carry=0;prev=performance.now();count=3;lastCount=0;pendingFrame=requestAnimationFrame(frame);
+    el('start').textContent='레이스 진행 중';el('state').textContent='출발';
+    el('news').textContent=names.length+'명의 레이서가 출발했습니다.';
+    beep(700);
+    live=true;carry=0;prev=performance.now();pendingFrame=requestAnimationFrame(frame);
   } catch(error) {
     console.error(error);
     lock(false);el('state').textContent='출발 대기';el('start').textContent='▶ 레이스 시작';
     el('news').textContent='출발선이 준비됐습니다.';el('msg').textContent='경기를 준비하지 못했어요. 다시 시작해 주세요.';
   } finally {
     clearInterval(prepTimer);
+    el('countdown').textContent='';
     preparing=false;
   }
 };
 function frame(now){
   const elapsed=Math.min(.25,(now-prev)/1000);prev=now;
-  if(count>0){
-    count=Math.max(0,count-elapsed*2);const digit=Math.ceil(count);
-    if(digit!==lastCount){lastCount=digit;el('countdown').textContent=digit||'';beep(digit?370:700);}
-  }else{
-    carry+=elapsed * 2.5;
-    while(carry>=DustRace.dt&&!race.done){
-      race.step();carry-=DustRace.dt;
-    }
-    if(race.time>=nextHud || race.done){
+  carry+=elapsed * 2.5;
+  while(carry>=DustRace.dt&&!race.done){
+    race.step();carry-=DustRace.dt;
+  }
+  if(race.time>=nextHud || race.done){
     nextHud=race.time+.1;
     const leader=watchedDriver();
     const order=positionOrder();
@@ -568,19 +574,18 @@ function frame(now){
     el('distance').textContent=dist;el('fill').style.width=dist/5+'%';
     const t=race.time;el('timer').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(1).padStart(4,'0');
     el('news').textContent=race.highlight ? race.highlight.rank+'위 '+people[race.highlight.id].label+' · 꽁무니 찬스!' : rank.map((i,j)=>(j+1)+'위 '+people[i].label).join('　·　');
-    }
-    if(!winners.length && race.field.filter(d=>Number.isFinite(d.time)).length>=places){
-      const winningIds=race.order().slice(0,places);
-      winners=winningIds.map(i=>people[i].label);
-      drawnRoster=el('names').value;
-      showRanking(winningIds);
-      lock(false);
-      updateResultActions(people.length);
-      el('start').textContent='다시 추첨';
-      el('resultTitle').textContent='당첨자 '+places+'명 확정';
-      el('results').hidden=false;
-      beep(880);
-    }
+  }
+  if(!winners.length && race.field.filter(d=>Number.isFinite(d.time)).length>=places){
+    const winningIds=race.order().slice(0,places);
+    winners=winningIds.map(i=>people[i].label);
+    drawnRoster=el('names').value;
+    showRanking(winningIds);
+    lock(false);
+    updateResultActions(people.length);
+    el('start').textContent='다시 추첨';
+    el('resultTitle').textContent='당첨자 '+places+'명 확정';
+    el('results').hidden=false;
+    beep(880);
   }
   render(elapsed);
   if(!race.done){pendingFrame=requestAnimationFrame(frame);return;}
