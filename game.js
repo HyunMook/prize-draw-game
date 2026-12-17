@@ -240,14 +240,6 @@ function drawImpacts(sx,sy,clock){
     ctx.restore();
   }
 }
-// Finished drivers keep their places in the results but leave the camera queue.
-function cameraLeader(field) {
-  let leader = null;
-  for (const driver of field) {
-    if (!Number.isFinite(driver.time) && (!leader || driver.x > leader.x)) leader = driver;
-  }
-  return leader;
-}
 function positionOrder(){
   return race.field.map((d,i)=>i).sort((a,b)=>race.field[a].time-race.field[b].time || race.field[b].x-race.field[a].x || race.field[a].tie-race.field[b].tie);
 }
@@ -271,8 +263,7 @@ function followCamera(target, elapsed){
 function watchedDriver(){
   const id=Number(el('follow').value);
   const index=people.findIndex(p=>p.id===id);
-  const featured=race.highlight && race.field[race.highlight.id];
-  return race.field[index] || (featured && !Number.isFinite(featured.time) ? featured : cameraLeader(race.field));
+  return race.field[index] || race.field[positionOrder()[0]];
 }
 function drawNames(labels,w){
   const boxes=[];
